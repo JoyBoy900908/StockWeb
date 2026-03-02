@@ -1,3 +1,4 @@
+const API_BASE = "https://stock-api.joyboydb.dpdns.org"; // 🌟 你的新網域
 let currentUser = "";
 let isLoginMode = true;
 let userGroups = [];
