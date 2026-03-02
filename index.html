@@ -3,60 +3,66 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Joyboy 全球股市不即時不專業儀表板</title>
+    <title>Joyboy 看盤系統</title>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-
-<div class="app-container">
-    <div class="header">
-        <div class="row-group">
-            <select id="groupSelect"></select>
-            <button class="btn-icon" onclick="moveGroup(-1)" title="上移清單">⬆️</button>
-            <button class="btn-icon" onclick="moveGroup(1)" title="下移清單">⬇️</button>
-            <button class="btn-primary" onclick="addGroup()">+ 新增清單</button>
-            <button class="btn-danger" onclick="deleteGroup()">刪除清單</button>
-        </div>
-        <div class="row-group">
-            <button class="btn-primary" style="flex:1" onclick="addStockPrompt()">+ 智慧搜尋新增 (輸入名稱或代號即可)</button>
+    <div id="login-screen">
+        <div class="auth-box">
+            <h2>Joyboy 看盤登入</h2>
+            <input type="text" id="auth-user" class="auth-input" placeholder="帳號">
+            <input type="password" id="auth-pass" class="auth-input" placeholder="密碼">
+            <button class="auth-btn" id="login-btn" onclick="handleLogin()">登入</button>
+            <button class="auth-btn" id="reg-btn" onclick="handleRegister()" style="display:none; background:#34c759;">註冊</button>
+            <div class="auth-toggle" onclick="toggleAuthMode()">還沒有帳號？點此註冊</div>
         </div>
     </div>
 
-    <div class="list-header">
-        <div>商品</div><div>成交價</div><div>漲跌</div><div>幅度%</div><div>總量</div><div>操作</div>
-    </div>
-    <div id="stockList"><div style='padding:20px; text-align:center;'>連線載入中...</div></div>
-</div>
-
-<div class="modal" id="detailModal">
-    <div class="modal-header">
-        <span id="modalTitle">載入中...</span>
-        <button class="close-btn" onclick="closeDetail()">✕ 關閉</button>
-    </div>
-    <div class="nav-bar">
-        <div class="nav-item active" onclick="switchTab('realtime')" id="tab-realtime">即時走勢</div>
-        <div class="nav-item" onclick="switchTab('technical')" id="tab-technical">技術指標</div>
-    </div>
-    
-    <div class="view-content active" id="view-realtime">
-        <div id="chart-realtime" class="chart-box" style="height: 350px;"></div>
-    </div>
-    
-    <div class="view-content" id="view-technical">
-        <div class="timeframe-bar">
-            <button class="tf-btn active" id="btn-1d" onclick="changeInterval('1d')">日K</button>
-            <button class="tf-btn" id="btn-1wk" onclick="changeInterval('1wk')">周K</button>
-            <button class="tf-btn" id="btn-1mo" onclick="changeInterval('1mo')">月K</button>
+    <div class="app-container" id="main-app" style="display:none;">
+        <div class="header">
+            <div class="row-group">
+                <select id="groupSelect"></select>
+                <button class="btn-icon" onclick="moveGroup(-1)" title="上移清單">⬆️</button>
+                <button class="btn-icon" onclick="moveGroup(1)" title="下移清單">⬇️</button>
+                <button class="btn-primary" onclick="addGroup()">+ 新增清單</button>
+                <button class="btn-danger" onclick="deleteGroup()">刪除清單</button>
+                <button class="btn-primary" style="background:#555;" onclick="openSettings()">⚙️ 設定</button>
+            </div>
+            <button class="btn-primary" onclick="addStockPrompt()">+ 智慧搜尋新增標的 (支援自訂中文)</button>
         </div>
-        <div id="chart-kline" class="chart-box" style="height: 300px;"></div>
-        <div id="chart-volume" class="chart-box" style="height: 180px;"></div>
-        <div id="chart-macd" class="chart-box" style="height: 180px;"></div>
-        <div id="chart-kdj" class="chart-box" style="height: 180px;"></div>
+        <div class="list-header">
+            <div>商品</div><div>成交價</div><div>漲跌</div><div>幅度%</div><div>總量</div><div>操作</div>
+        </div>
+        <div id="stockList"></div>
     </div>
-</div>
 
-<script src="script.js"></script>
+    <div class="modal" id="detailModal">
+        <div class="modal-header">
+            <span id="modalTitle">載入中...</span>
+            <button class="close-btn" onclick="closeDetail()">✕ 關閉</button>
+        </div>
+        <div class="nav-bar">
+            <div class="nav-item active" onclick="switchTab('realtime')" id="tab-realtime">即時走勢</div>
+            <div class="nav-item" onclick="switchTab('technical')" id="tab-technical">技術指標</div>
+        </div>
+        <div class="view-content active" id="view-realtime">
+            <div id="chart-realtime" class="chart-box" style="height: 350px;"></div>
+        </div>
+        <div class="view-content" id="view-technical">
+            <div class="timeframe-bar">
+                <button class="tf-btn active" id="btn-1d" onclick="changeInterval('1d')">日K</button>
+                <button class="tf-btn" id="btn-1wk" onclick="changeInterval('1wk')">周K</button>
+                <button class="tf-btn" id="btn-1mo" onclick="changeInterval('1mo')">月K</button>
+            </div>
+            <div id="chart-kline" class="chart-box" style="height: 300px;"></div>
+            <div id="chart-volume" class="chart-box" style="height: 180px;"></div>
+            <div id="chart-macd" class="chart-box" style="height: 180px;"></div>
+            <div id="chart-kdj" class="chart-box" style="height: 180px;"></div>
+        </div>
+    </div>
+
+    <script src="script.js?v=3"></script>
 </body>
 </html>

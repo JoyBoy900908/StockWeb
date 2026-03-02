@@ -1,16 +1,14 @@
-const username = prompt("請輸入登入帳號 (預設為 joyboy)：", "joyboy");
-if (!username) { alert("未輸入帳號！請重新整理。"); }
-
 let currentUser = "";
 let isLoginMode = true;
 let userGroups = [];
 let currentGroupSymbols = [];
-let charts = {}; 
+let previousVolumes = {}; // 🌟 計算單量
+let charts = {};
 let activeSymbol = "";
 let stockSortable = null;
-let ws = null; // 宣告在全域，登入後才連線
+let ws = null;
 
-// ================= 🌟 帳號管理邏輯 =================
+// ================= 1. 帳號與登入邏輯 =================
 function toggleAuthMode() {
     isLoginMode = !isLoginMode;
     document.getElementById('login-btn').style.display = isLoginMode ? 'block' : 'none';
@@ -22,9 +20,11 @@ async function handleLogin() {
     const u = document.getElementById('auth-user').value;
     const p = document.getElementById('auth-pass').value;
     if(!u || !p) return alert("請輸入帳號密碼");
+    
     try {
-        const res = await fetch("http://localhost:8000/api/login", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, password: p })
+        const res = await fetch("/api/login", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: u, password: p })
         });
         if(res.ok) {
             currentUser = u;
@@ -39,18 +39,20 @@ async function handleRegister() {
     const u = document.getElementById('auth-user').value;
     const p = document.getElementById('auth-pass').value;
     if(!u || !p) return alert("請輸入帳號密碼");
+    
     try {
-        const res = await fetch("http://localhost:8000/api/register", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, password: p })
+        const res = await fetch("/api/register", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: u, password: p })
         });
         const data = await res.json();
-        alert(data.message);
+        alert(data.message || data.error);
         if(res.ok) toggleAuthMode();
     } catch(e) { alert("連線錯誤"); }
 }
 
 async function openSettings() {
-    const oldUser = prompt("【修改帳號密碼】\n請先輸入「原帳號」：", currentUser);
+    const oldUser = prompt("【修改帳號密碼】\n請輸入「原帳號」：", currentUser);
     if(!oldUser) return;
     const oldPass = prompt("請輸入「原密碼」進行驗證：");
     if(!oldPass) return;
@@ -60,7 +62,7 @@ async function openSettings() {
     if(!newPass) return;
 
     try {
-        const res = await fetch("http://localhost:8000/api/user/update", {
+        const res = await fetch("/api/user/update", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ old_username: oldUser, old_password: oldPass, new_username: newUser, new_password: newPass })
         });
@@ -70,35 +72,49 @@ async function openSettings() {
     } catch(e) { alert("連線錯誤"); }
 }
 
-// ================= 主程式啟動 =================
+// ================= 2. 主程式與報價連線 =================
 function startApp() {
     initApp();
-    
-    // 🌟 登入成功後才建立 WebSocket 連線
+    if(ws) ws.close(); 
     ws = new WebSocket(`ws://${location.host}/ws/${currentUser}`);
+    
     ws.onmessage = function(event) {
         const response = JSON.parse(event.data);
         if (response.type === "quotes") {
-            const allQuotes = response.data;
+            const data = response.data;
             currentGroupSymbols.forEach(symbol => {
-                if (allQuotes[symbol] && allQuotes[symbol].price !== 0) {
-                    const currentPrice = allQuotes[symbol].price;
-                    const prevClose = allQuotes[symbol].prev_close; 
+                const q = data[symbol];
+                if (q && q.price !== 0) {
+                    const currentPrice = q.price;
+                    const prevClose = q.prev_close;
+                    const diff = (currentPrice - prevClose).toFixed(2);
+                    const pct = prevClose !== 0 ? ((diff / prevClose) * 100).toFixed(2) : 0;
                     
-                    const change = (currentPrice - prevClose).toFixed(2);
-                    const changePct = prevClose !== 0 ? ((change / prevClose) * 100).toFixed(2) : 0;
+                    const color = diff > 0 ? "up" : (diff < 0 ? "down" : "flat");
+                    const arrow = diff > 0 ? "▲" : (diff < 0 ? "▼" : "");
+
+                    // 🌟 計算單量 (最新總量 - 前次總量)
+                    const currentTotalVol = q.volume || 0;
+                    const lastTotalVol = previousVolumes[symbol];
+                    let singleVol = 0;
                     
-                    let colorClass = "flat", arrow = "";
-                    if (currentPrice > prevClose) { colorClass = "up"; arrow = "▲"; }
-                    else if (currentPrice < prevClose) { colorClass = "down"; arrow = "▼"; }
-                    
-                    const priceEl = document.getElementById(`price-${symbol}`);
-                    const changeEl = document.getElementById(`change-${symbol}`);
-                    const pctEl = document.getElementById(`pct-${symbol}`);
-                    if(priceEl) {
-                        priceEl.className = `price ${colorClass}`; priceEl.innerText = currentPrice;
-                        changeEl.className = `change ${colorClass}`; changeEl.innerText = `${arrow} ${Math.abs(change)}`;
-                        pctEl.className = `change-pct ${colorClass}`; pctEl.innerText = `${changePct > 0 ? '+' : ''}${changePct}%`;
+                    if (lastTotalVol !== undefined) {
+                        singleVol = currentTotalVol - lastTotalVol;
+                    }
+                    previousVolumes[symbol] = currentTotalVol;
+
+                    const pEl = document.getElementById(`price-${symbol}`);
+                    const cEl = document.getElementById(`change-${symbol}`);
+                    const tEl = document.getElementById(`pct-${symbol}`);
+                    const vEl = document.getElementById(`vol-${symbol}`);
+                    const svEl = document.getElementById(`svol-${symbol}`);
+
+                    if(pEl) {
+                        pEl.innerText = currentPrice; pEl.className = `price ${color}`;
+                        cEl.innerText = `${arrow} ${Math.abs(diff)}`; cEl.className = `change ${color}`;
+                        tEl.innerText = (diff > 0 ? '+' : '') + pct + "%"; tEl.className = `change-pct ${color}`;
+                        if(vEl) vEl.innerText = currentTotalVol;
+                        if(svEl) svEl.innerText = singleVol;
                     }
                 }
             });
@@ -106,9 +122,10 @@ function startApp() {
     };
 }
 
+// ================= 3. 群組與清單邏輯 =================
 async function initApp() {
     try {
-        const res = await fetch(`http://localhost:8000/api/groups/${username}`);
+        const res = await fetch(`/api/groups/${currentUser}`);
         userGroups = await res.json();
         const select = document.getElementById("groupSelect");
         select.innerHTML = ""; 
@@ -119,30 +136,64 @@ async function initApp() {
         });
         select.onchange = (e) => loadStocks(e.target.value);
         loadStocks(userGroups[0].id);
-    } catch (error) { console.error("撈取群組失敗:", error); }
+    } catch(e) { console.error("初始化群組失敗", e); }
 }
 
-// 🌟 清單上下移動邏輯
+async function loadStocks(groupId) {
+    try {
+        const res = await fetch(`/api/stocks/${groupId}`);
+        const stocks = await res.json();
+        currentGroupSymbols = stocks.map(s => s.symbol);
+        
+        document.getElementById("stockList").innerHTML = stocks.map(s => `
+            <div class="stock-row" data-id="${s.id}" onclick="openDetail('${s.symbol}', '${s.name}')">
+                <div class="stock-info">
+                    <span class="stock-name">${s.name}</span>
+                    <span class="stock-symbol">${s.symbol}</span>
+                </div>
+                <div id="price-${s.symbol}" class="price">--</div>
+                <div id="change-${s.symbol}" class="change">--</div>
+                <div id="pct-${s.symbol}" class="change-pct">--</div>
+                <div class="volume">
+                    <span>單:<span id="svol-${s.symbol}">--</span></span>
+                    <span>總:<span id="vol-${s.symbol}">--</span></span>
+                </div>
+                <div class="action-btns">
+                    <span class="drag-handle" onclick="event.stopPropagation();">☰</span>
+                    <button class="del-stock-btn" onclick="event.stopPropagation(); deleteStock('${s.symbol}')" title="刪除">✖</button>
+                </div>
+            </div>
+        `).join("") || "<div style='padding:20px; text-align:center;'>清單無股票</div>";
+
+        if(stockSortable) stockSortable.destroy();
+        stockSortable = Sortable.create(document.getElementById('stockList'), {
+            handle: '.drag-handle', animation: 150,
+            onEnd: async () => {
+                const items = Array.from(document.querySelectorAll('.stock-row')).map((el, i) => ({ id: el.dataset.id, sort_order: i }));
+                await fetch("/api/stocks/reorder", {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items })
+                });
+            }
+        });
+    } catch(e) { console.error("載入股票失敗", e); }
+}
+
 async function moveGroup(direction) {
     const select = document.getElementById("groupSelect");
     const currentIndex = select.selectedIndex;
     if (currentIndex === -1) return;
-
     let newIndex = currentIndex + direction;
-    if (newIndex < 0 || newIndex >= userGroups.length) return; // 到頂或到底了
+    if (newIndex < 0 || newIndex >= userGroups.length) return; 
 
-    // 交換排序順序
     const temp = userGroups[currentIndex];
     userGroups[currentIndex] = userGroups[newIndex];
     userGroups[newIndex] = temp;
 
     const newOrder = userGroups.map((g, index) => ({ id: g.id, sort_order: index }));
-    await fetch("http://localhost:8000/api/groups/reorder", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: newOrder })
+    await fetch("/api/groups/reorder", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: newOrder })
     });
     
-    // 重新載入，並維持選中原本的群組
     const currentGroupId = select.value;
     await initApp();
     document.getElementById("groupSelect").value = currentGroupId;
@@ -151,69 +202,23 @@ async function moveGroup(direction) {
 async function addGroup() {
     const groupName = prompt("請輸入新清單名稱：");
     if(!groupName) return;
-    await fetch("http://localhost:8000/api/groups/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: username, group_name: groupName }) });
+    await fetch("/api/groups/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: currentUser, group_name: groupName }) });
     initApp();
 }
 
 async function deleteGroup() {
     if(confirm("確定要刪除整個清單嗎？")) {
-        await fetch("http://localhost:8000/api/groups/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value) }) });
+        await fetch("/api/groups/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value) }) });
         initApp();
     }
 }
 
-async function loadStocks(groupId) {
-    try {
-        const res = await fetch(`http://localhost:8000/api/stocks/${groupId}`);
-        const stocks = await res.json(); 
-        currentGroupSymbols = stocks.map(s => s.symbol);
-        
-        let html = "";
-        stocks.forEach(stock => {
-            // 🌟 加入 data-id 供排序使用，並新增拖曳把手 (☰)
-            html += `
-                <div class="stock-row" data-id="${stock.id}" onclick="openDetail('${stock.symbol}', '${stock.name}')">
-                    <div class="stock-info">
-                        <span class="stock-name" id="name-${stock.symbol}">${stock.name}</span>
-                        <span class="stock-symbol">${stock.symbol}</span>
-                    </div>
-                    <div class="price" id="price-${stock.symbol}">--</div>
-                    <div class="change" id="change-${stock.symbol}">--</div>
-                    <div class="change-pct" id="pct-${stock.symbol}">--</div>
-                    <div class="volume"><span>單:--</span><span>總:--</span></div>
-                    <div class="action-btns">
-                        <span class="drag-handle" onclick="event.stopPropagation();" title="按住拖曳排序">☰</span>
-                        <button class="del-stock-btn" onclick="event.stopPropagation(); deleteStock('${stock.symbol}')" title="刪除">✖</button>
-                    </div>
-                </div>
-            `;
-        });
-        document.getElementById("stockList").innerHTML = html || "<div style='padding:20px; text-align:center;'>目前清單無股票</div>";
-
-        // 🌟 啟動 SortableJS 拖曳排序功能
-        if(stockSortable) stockSortable.destroy();
-        stockSortable = Sortable.create(document.getElementById('stockList'), {
-            handle: '.drag-handle',
-            animation: 150,
-            onEnd: async function () {
-                const rows = document.querySelectorAll('.stock-row');
-                const newOrder = Array.from(rows).map((row, index) => ({ id: parseInt(row.dataset.id), sort_order: index }));
-                await fetch("http://localhost:8000/api/stocks/reorder", {
-                    method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ items: newOrder })
-                });
-            }
-        });
-
-    } catch (error) { console.error("撈取股票失敗:", error); }
-}
-
 async function addStockPrompt() {
-    const input = prompt("【新增標的】\n1. 智慧搜尋：直接輸入名稱或代號 (如 AAPL, 聯發科)\n2. 自訂中文：代號,中文名 (如 2330,台積電)");
+    const input = prompt("【新增標的】\n1. 直接輸入名稱或代號 (如 AAPL, 聯發科)\n2. 自訂中文格式：代號,中文名 (如 2330,台積電)");
     if (!input) return;
     const groupId = document.getElementById("groupSelect").value;
     try {
-        const res = await fetch("http://localhost:8000/api/stocks/add_smart", {
+        const res = await fetch("/api/stocks/add_smart", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(groupId), query: input.trim() })
         });
         if (!res.ok) { const err = await res.json(); alert(err.error); }
@@ -223,41 +228,11 @@ async function addStockPrompt() {
 
 async function deleteStock(symbol) {
     if(!confirm(`確定移除 ${symbol}？`)) return;
-    await fetch("http://localhost:8000/api/stocks/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value), symbol: symbol }) });
+    await fetch("/api/stocks/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value), symbol: symbol }) });
     loadStocks(document.getElementById("groupSelect").value);
 }
 
-// 🌟 WebSocket 漲跌幅算法更新 (依據昨收 prev_close)
-const ws = new WebSocket(`ws://${location.host}/ws/${username}`);
-ws.onmessage = function(event) {
-    const response = JSON.parse(event.data);
-    if (response.type === "quotes") {
-        const allQuotes = response.data;
-        currentGroupSymbols.forEach(symbol => {
-            if (allQuotes[symbol] && allQuotes[symbol].price !== 0) {
-                const currentPrice = allQuotes[symbol].price;
-                const prevClose = allQuotes[symbol].prev_close; // 取得後端傳來的昨收價
-                
-                const change = (currentPrice - prevClose).toFixed(2);
-                const changePct = prevClose !== 0 ? ((change / prevClose) * 100).toFixed(2) : 0;
-                
-                let colorClass = "flat", arrow = "";
-                if (currentPrice > prevClose) { colorClass = "up"; arrow = "▲"; }
-                else if (currentPrice < prevClose) { colorClass = "down"; arrow = "▼"; }
-                
-                const priceEl = document.getElementById(`price-${symbol}`);
-                const changeEl = document.getElementById(`change-${symbol}`);
-                const pctEl = document.getElementById(`pct-${symbol}`);
-                if(priceEl) {
-                    priceEl.className = `price ${colorClass}`; priceEl.innerText = currentPrice;
-                    changeEl.className = `change ${colorClass}`; changeEl.innerText = `${arrow} ${Math.abs(change)}`;
-                    pctEl.className = `change-pct ${colorClass}`; pctEl.innerText = `${changePct > 0 ? '+' : ''}${changePct}%`;
-                }
-            }
-        });
-    }
-};
-
+// ================= 4. 圖表操作邏輯 =================
 function switchTab(tabName) {
     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.view-content').forEach(el => el.classList.remove('active'));
@@ -284,17 +259,17 @@ async function openDetail(symbol, name) {
     Object.values(charts).forEach(c => c.showLoading({text: '讀取中...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     changeInterval('1d'); 
     try {
-        const realRes = await fetch(`http://localhost:8000/api/chart/realtime/${symbol}`);
+        const realRes = await fetch(`/api/chart/realtime/${symbol}`);
         if(realRes.ok) renderRealtimeChart(await realRes.json());
-    } catch (e) { console.error("即時走勢載入失敗", e); charts.realtime.hideLoading(); }
+    } catch (e) { console.error("走勢載入失敗", e); charts.realtime.hideLoading(); }
 }
 
 async function changeInterval(interval) {
     document.querySelectorAll('.tf-btn').forEach(btn => btn.classList.remove('active'));
     document.getElementById(`btn-${interval}`).classList.add('active');
-    ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].showLoading({text: '讀取歷史資料庫...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
+    ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].showLoading({text: '讀取歷史資料...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     try {
-        const res = await fetch(`http://localhost:8000/api/chart/technical/${activeSymbol}?interval=${interval}`);
+        const res = await fetch(`/api/chart/technical/${activeSymbol}?interval=${interval}`);
         if(res.ok) renderTechnicalCharts(await res.json(), interval);
     } catch (e) { console.error("技術指標載入失敗", e); } 
     finally { ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].hideLoading()); }
@@ -363,5 +338,3 @@ function renderTechnicalCharts(data, interval) {
 
     echarts.connect([charts.kline, charts.volume, charts.macd, charts.kdj]);
 }
-
-initApp();
