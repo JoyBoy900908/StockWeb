@@ -24,7 +24,7 @@ async function handleLogin() {
     if(!u || !p) return alert("請輸入帳號密碼");
     
     try {
-        // 🌟 修正：加入 API_BASE
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/login`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: u, password: p })
@@ -35,7 +35,7 @@ async function handleLogin() {
             document.getElementById('main-app').style.display = 'block';
             startApp();
         } else { const err = await res.json(); alert(err.error); }
-    } catch(e) { alert("無法連線到伺服器，請檢查後端 Docker 與 Tunnel 是否正常"); }
+    } catch(e) { alert("無法連線到伺服器，請檢查家裡電腦 Docker 與 Tunnel 是否正常"); }
 }
 
 async function handleRegister() {
@@ -43,6 +43,7 @@ async function handleRegister() {
     const p = document.getElementById('auth-pass').value;
     if(!u || !p) return alert("請輸入帳號密碼");
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/register`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: u, password: p })
@@ -64,6 +65,7 @@ async function openSettings() {
     if(!newPass) return;
 
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/user/update`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ old_username: oldUser, old_password: oldPass, new_username: newUser, new_password: newPass })
@@ -79,7 +81,7 @@ function startApp() {
     initApp();
     if(ws) ws.close(); 
     
-    // 🌟 修正：WebSocket 必須使用 wss:// 並連到 API_BASE
+    // 🌟 修正：WebSocket 必須轉換 API_BASE 為 wss:// 協定
     const wsHost = API_BASE.replace("https://", "wss://");
     ws = new WebSocket(`${wsHost}/ws/${currentUser}`);
     
@@ -126,6 +128,7 @@ function startApp() {
 // ================= 3. 群組與清單邏輯 =================
 async function initApp() {
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/groups/${currentUser}`);
         userGroups = await res.json();
         const select = document.getElementById("groupSelect");
@@ -137,6 +140,7 @@ async function initApp() {
 
 async function loadStocks(groupId) {
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/stocks/${groupId}`);
         const stocks = await res.json();
         currentGroupSymbols = stocks.map(s => s.symbol);
@@ -166,6 +170,7 @@ async function loadStocks(groupId) {
             handle: '.drag-handle', animation: 150,
             onEnd: async () => {
                 const items = Array.from(document.querySelectorAll('.stock-row')).map((el, i) => ({ id: el.dataset.id, sort_order: i }));
+                // 🌟 修正：補上 ${API_BASE}
                 await fetch(`${API_BASE}/api/stocks/reorder`, {
                     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items })
                 });
@@ -186,6 +191,7 @@ async function moveGroup(direction) {
     userGroups[newIndex] = temp;
 
     const newOrder = userGroups.map((g, index) => ({ id: g.id, sort_order: index }));
+    // 🌟 修正：補上 ${API_BASE}
     await fetch(`${API_BASE}/api/groups/reorder`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: newOrder })
     });
@@ -198,12 +204,14 @@ async function moveGroup(direction) {
 async function addGroup() {
     const groupName = prompt("請輸入新清單名稱：");
     if(!groupName) return;
+    // 🌟 修正：補上 ${API_BASE}
     await fetch(`${API_BASE}/api/groups/add`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: currentUser, group_name: groupName }) });
     initApp();
 }
 
 async function deleteGroup() {
     if(confirm("確定要刪除整個清單嗎？")) {
+        // 🌟 修正：補上 ${API_BASE}
         await fetch(`${API_BASE}/api/groups/remove`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value) }) });
         initApp();
     }
@@ -214,6 +222,7 @@ async function addStockPrompt() {
     if (!input) return;
     const groupId = document.getElementById("groupSelect").value;
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/stocks/add_smart`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(groupId), query: input.trim() })
         });
@@ -224,6 +233,7 @@ async function addStockPrompt() {
 
 async function deleteStock(symbol) {
     if(!confirm(`確定移除 ${symbol}？`)) return;
+    // 🌟 修正：補上 ${API_BASE}
     await fetch(`${API_BASE}/api/stocks/remove`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value), symbol: symbol }) });
     loadStocks(document.getElementById("groupSelect").value);
 }
