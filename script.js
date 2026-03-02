@@ -1,9 +1,9 @@
-const API_BASE = "https://stock-api.joyboydb.dpdns.org"; // 🌟 你的新網域
+const API_BASE = "https://stock-api.joyboydb.dpdns.org"; 
 let currentUser = "";
 let isLoginMode = true;
 let userGroups = [];
 let currentGroupSymbols = [];
-let previousVolumes = {}; // 🌟 計算單量
+let previousVolumes = {}; 
 let charts = {};
 let activeSymbol = "";
 let stockSortable = null;
@@ -23,7 +23,8 @@ async function handleLogin() {
     if(!u || !p) return alert("請輸入帳號密碼");
     
     try {
-        const res = await fetch("/api/login", {
+        // 🌟 修正：必須使用 API_BASE
+        const res = await fetch(`${API_BASE}/api/login`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: u, password: p })
         });
@@ -33,16 +34,15 @@ async function handleLogin() {
             document.getElementById('main-app').style.display = 'block';
             startApp();
         } else { const err = await res.json(); alert(err.error); }
-    } catch(e) { alert("無法連線到伺服器"); }
+    } catch(e) { alert("無法連線到伺服器，請確認家裡電腦 Docker 已啟動且 Tunnel 正常運作中"); }
 }
 
 async function handleRegister() {
     const u = document.getElementById('auth-user').value;
     const p = document.getElementById('auth-pass').value;
     if(!u || !p) return alert("請輸入帳號密碼");
-    
     try {
-        const res = await fetch("/api/register", {
+        const res = await fetch(`${API_BASE}/api/register`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: u, password: p })
         });
@@ -63,7 +63,7 @@ async function openSettings() {
     if(!newPass) return;
 
     try {
-        const res = await fetch("/api/user/update", {
+        const res = await fetch(`${API_BASE}/api/user/update`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ old_username: oldUser, old_password: oldPass, new_username: newUser, new_password: newPass })
         });
@@ -77,7 +77,10 @@ async function openSettings() {
 function startApp() {
     initApp();
     if(ws) ws.close(); 
-    ws = new WebSocket(`ws://${location.host}/ws/${currentUser}`);
+    
+    // 🌟 修正：WebSocket 連線也需要 API_BASE
+    const wsHost = API_BASE.replace("https://", "wss://");
+    ws = new WebSocket(`${wsHost}/ws/${currentUser}`);
     
     ws.onmessage = function(event) {
         const response = JSON.parse(event.data);
@@ -90,18 +93,13 @@ function startApp() {
                     const prevClose = q.prev_close;
                     const diff = (currentPrice - prevClose).toFixed(2);
                     const pct = prevClose !== 0 ? ((diff / prevClose) * 100).toFixed(2) : 0;
-                    
                     const color = diff > 0 ? "up" : (diff < 0 ? "down" : "flat");
                     const arrow = diff > 0 ? "▲" : (diff < 0 ? "▼" : "");
 
-                    // 🌟 計算單量 (最新總量 - 前次總量)
                     const currentTotalVol = q.volume || 0;
                     const lastTotalVol = previousVolumes[symbol];
                     let singleVol = 0;
-                    
-                    if (lastTotalVol !== undefined) {
-                        singleVol = currentTotalVol - lastTotalVol;
-                    }
+                    if (lastTotalVol !== undefined) { singleVol = currentTotalVol - lastTotalVol; }
                     previousVolumes[symbol] = currentTotalVol;
 
                     const pEl = document.getElementById(`price-${symbol}`);
@@ -126,23 +124,18 @@ function startApp() {
 // ================= 3. 群組與清單邏輯 =================
 async function initApp() {
     try {
-        const res = await fetch(`/api/groups/${currentUser}`);
+        const res = await fetch(`${API_BASE}/api/groups/${currentUser}`);
         userGroups = await res.json();
         const select = document.getElementById("groupSelect");
-        select.innerHTML = ""; 
-        if (userGroups.length === 0) return document.getElementById("stockList").innerHTML = "<div style='text-align:center; padding:20px'>無群組，請先新增清單</div>";
-
-        userGroups.forEach(g => {
-            const opt = document.createElement("option"); opt.value = g.id; opt.textContent = g.name; select.appendChild(opt);
-        });
+        select.innerHTML = userGroups.map(g => `<option value="${g.id}">${g.name}</option>`).join("");
         select.onchange = (e) => loadStocks(e.target.value);
-        loadStocks(userGroups[0].id);
-    } catch(e) { console.error("初始化群組失敗", e); }
+        if (userGroups.length > 0) loadStocks(userGroups[0].id);
+    } catch(e) { console.error("初始化失敗", e); }
 }
 
 async function loadStocks(groupId) {
     try {
-        const res = await fetch(`/api/stocks/${groupId}`);
+        const res = await fetch(`${API_BASE}/api/stocks/${groupId}`);
         const stocks = await res.json();
         currentGroupSymbols = stocks.map(s => s.symbol);
         
@@ -171,7 +164,7 @@ async function loadStocks(groupId) {
             handle: '.drag-handle', animation: 150,
             onEnd: async () => {
                 const items = Array.from(document.querySelectorAll('.stock-row')).map((el, i) => ({ id: el.dataset.id, sort_order: i }));
-                await fetch("/api/stocks/reorder", {
+                await fetch(`${API_BASE}/api/stocks/reorder`, {
                     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items })
                 });
             }
@@ -191,7 +184,7 @@ async function moveGroup(direction) {
     userGroups[newIndex] = temp;
 
     const newOrder = userGroups.map((g, index) => ({ id: g.id, sort_order: index }));
-    await fetch("/api/groups/reorder", {
+    await fetch(`${API_BASE}/api/groups/reorder`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: newOrder })
     });
     
@@ -203,23 +196,23 @@ async function moveGroup(direction) {
 async function addGroup() {
     const groupName = prompt("請輸入新清單名稱：");
     if(!groupName) return;
-    await fetch("/api/groups/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: currentUser, group_name: groupName }) });
+    await fetch(`${API_BASE}/api/groups/add`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: currentUser, group_name: groupName }) });
     initApp();
 }
 
 async function deleteGroup() {
     if(confirm("確定要刪除整個清單嗎？")) {
-        await fetch("/api/groups/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value) }) });
+        await fetch(`${API_BASE}/api/groups/remove`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value) }) });
         initApp();
     }
 }
 
 async function addStockPrompt() {
-    const input = prompt("【新增標的】\n1. 直接輸入名稱或代號 (如 AAPL, 聯發科)\n2. 自訂中文格式：代號,中文名 (如 2330,台積電)");
+    const input = prompt("【新增標的】\n直接輸入名稱或代號 (如 AAPL, 聯發科)\n自訂中文格式：代號,中文名 (如 2330,台積電)");
     if (!input) return;
     const groupId = document.getElementById("groupSelect").value;
     try {
-        const res = await fetch("/api/stocks/add_smart", {
+        const res = await fetch(`${API_BASE}/api/stocks/add_smart`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(groupId), query: input.trim() })
         });
         if (!res.ok) { const err = await res.json(); alert(err.error); }
@@ -229,7 +222,7 @@ async function addStockPrompt() {
 
 async function deleteStock(symbol) {
     if(!confirm(`確定移除 ${symbol}？`)) return;
-    await fetch("/api/stocks/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value), symbol: symbol }) });
+    await fetch(`${API_BASE}/api/stocks/remove`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group_id: parseInt(document.getElementById("groupSelect").value), symbol: symbol }) });
     loadStocks(document.getElementById("groupSelect").value);
 }
 
@@ -260,7 +253,7 @@ async function openDetail(symbol, name) {
     Object.values(charts).forEach(c => c.showLoading({text: '讀取中...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     changeInterval('1d'); 
     try {
-        const realRes = await fetch(`/api/chart/realtime/${symbol}`);
+        const realRes = await fetch(`${API_BASE}/api/chart/realtime/${symbol}`);
         if(realRes.ok) renderRealtimeChart(await realRes.json());
     } catch (e) { console.error("走勢載入失敗", e); charts.realtime.hideLoading(); }
 }
@@ -268,9 +261,9 @@ async function openDetail(symbol, name) {
 async function changeInterval(interval) {
     document.querySelectorAll('.tf-btn').forEach(btn => btn.classList.remove('active'));
     document.getElementById(`btn-${interval}`).classList.add('active');
-    ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].showLoading({text: '讀取歷史資料...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
+    ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].showLoading({text: '讀取歷史...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     try {
-        const res = await fetch(`/api/chart/technical/${activeSymbol}?interval=${interval}`);
+        const res = await fetch(`${API_BASE}/api/chart/technical/${activeSymbol}?interval=${interval}`);
         if(res.ok) renderTechnicalCharts(await res.json(), interval);
     } catch (e) { console.error("技術指標載入失敗", e); } 
     finally { ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].hideLoading()); }
@@ -294,7 +287,7 @@ function renderRealtimeChart(data) {
 function renderTechnicalCharts(data, interval) {
     const grid = { left: '15%', right: '5%', top: '15%', bottom: '15%' };
     const axis = { axisLine: { lineStyle: { color: '#888' } }, splitLine: { lineStyle: { color: '#333' } } };
-    const label = interval === '1wk' ? '周K線' : (interval === '1mo' ? '月K線' : '日K線');
+    const label = interval === '1wk' ? '周K' : (interval === '1mo' ? '月K' : '日K');
     const dataZoomConfig = [{ type: 'inside', xAxisIndex: 0, filterMode: 'filter' }];
 
     charts.kline.setOption({
@@ -311,10 +304,7 @@ function renderTechnicalCharts(data, interval) {
     charts.volume.setOption({
         backgroundColor: '#111', title: { text: '成交量', textStyle: { color: '#aaa', fontSize: 12 } }, tooltip: { trigger: 'axis' }, grid: grid,
         dataZoom: dataZoomConfig, xAxis: { type: 'category', data: data.dates, ...axis }, yAxis: { type: 'value', ...axis },
-        series: [
-            { type: 'bar', data: data.volume, itemStyle: { color: '#555' } },
-            { name: 'VOL5', type: 'line', data: data.vol5, smooth: true, lineStyle: { width: 1, color: '#f6d365' }, symbol: 'none' }
-        ]
+        series: [{ type: 'bar', data: data.volume, itemStyle: { color: '#555' } }]
     });
 
     charts.macd.setOption({
@@ -336,6 +326,5 @@ function renderTechnicalCharts(data, interval) {
             { name: 'J', type: 'line', data: data.j, lineStyle: { width: 1, color: '#ff9a9e' }, symbol: 'none' }
         ]
     });
-
     echarts.connect([charts.kline, charts.volume, charts.macd, charts.kdj]);
 }
