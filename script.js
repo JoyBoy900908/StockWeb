@@ -1,9 +1,10 @@
+// 🌟 1. 核心網域設定
 const API_BASE = "https://stock-api.joyboydb.dpdns.org"; 
 let currentUser = "";
 let isLoginMode = true;
 let userGroups = [];
 let currentGroupSymbols = [];
-let previousVolumes = {}; 
+let previousVolumes = {}; // 計算單量
 let charts = {};
 let activeSymbol = "";
 let stockSortable = null;
@@ -23,7 +24,7 @@ async function handleLogin() {
     if(!u || !p) return alert("請輸入帳號密碼");
     
     try {
-        // 🌟 修正：必須使用 API_BASE
+        // 🌟 修正：加入 API_BASE
         const res = await fetch(`${API_BASE}/api/login`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: u, password: p })
@@ -34,7 +35,7 @@ async function handleLogin() {
             document.getElementById('main-app').style.display = 'block';
             startApp();
         } else { const err = await res.json(); alert(err.error); }
-    } catch(e) { alert("無法連線到伺服器，請確認家裡電腦 Docker 已啟動且 Tunnel 正常運作中"); }
+    } catch(e) { alert("無法連線到伺服器，請檢查後端 Docker 與 Tunnel 是否正常"); }
 }
 
 async function handleRegister() {
@@ -78,7 +79,7 @@ function startApp() {
     initApp();
     if(ws) ws.close(); 
     
-    // 🌟 修正：WebSocket 連線也需要 API_BASE
+    // 🌟 修正：WebSocket 必須使用 wss:// 並連到 API_BASE
     const wsHost = API_BASE.replace("https://", "wss://");
     ws = new WebSocket(`${wsHost}/ws/${currentUser}`);
     
@@ -93,6 +94,7 @@ function startApp() {
                     const prevClose = q.prev_close;
                     const diff = (currentPrice - prevClose).toFixed(2);
                     const pct = prevClose !== 0 ? ((diff / prevClose) * 100).toFixed(2) : 0;
+                    
                     const color = diff > 0 ? "up" : (diff < 0 ? "down" : "flat");
                     const arrow = diff > 0 ? "▲" : (diff < 0 ? "▼" : "");
 
@@ -208,7 +210,7 @@ async function deleteGroup() {
 }
 
 async function addStockPrompt() {
-    const input = prompt("【新增標的】\n直接輸入名稱或代號 (如 AAPL, 聯發科)\n自訂中文格式：代號,中文名 (如 2330,台積電)");
+    const input = prompt("【新增標的】\n1. 直接輸入名稱或代號 (如 AAPL, 聯發科)\n2. 自訂中文格式：代號,中文名 (如 2330,台積電)");
     if (!input) return;
     const groupId = document.getElementById("groupSelect").value;
     try {
