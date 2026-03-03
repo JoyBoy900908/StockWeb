@@ -35,7 +35,7 @@ async function handleLogin() {
             document.getElementById('main-app').style.display = 'block';
             startApp();
         } else { const err = await res.json(); alert(err.error); }
-    } catch(e) { alert("無法連線到伺服器，請檢查家裡電腦 Docker 與 Tunnel 是否正常"); }
+    } catch(e) { alert("無法連線到伺服器，請檢查後端 Docker 與 Tunnel 是否正常"); }
 }
 
 async function handleRegister() {
@@ -81,7 +81,7 @@ function startApp() {
     initApp();
     if(ws) ws.close(); 
     
-    // 🌟 修正：WebSocket 必須轉換 API_BASE 為 wss:// 協定
+    // 🌟 核心修正：WebSocket 必須轉換 API_BASE 為 wss:// 協定
     const wsHost = API_BASE.replace("https://", "wss://");
     ws = new WebSocket(`${wsHost}/ws/${currentUser}`);
     
@@ -265,6 +265,7 @@ async function openDetail(symbol, name) {
     Object.values(charts).forEach(c => c.showLoading({text: '讀取中...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     changeInterval('1d'); 
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const realRes = await fetch(`${API_BASE}/api/chart/realtime/${symbol}`);
         if(realRes.ok) renderRealtimeChart(await realRes.json());
     } catch (e) { console.error("走勢載入失敗", e); charts.realtime.hideLoading(); }
@@ -275,6 +276,7 @@ async function changeInterval(interval) {
     document.getElementById(`btn-${interval}`).classList.add('active');
     ['kline', 'volume', 'macd', 'kdj'].forEach(id => charts[id].showLoading({text: '讀取歷史...', color: '#007aff', maskColor: 'rgba(0, 0, 0, 0.8)'}));
     try {
+        // 🌟 修正：補上 ${API_BASE}
         const res = await fetch(`${API_BASE}/api/chart/technical/${activeSymbol}?interval=${interval}`);
         if(res.ok) renderTechnicalCharts(await res.json(), interval);
     } catch (e) { console.error("技術指標載入失敗", e); } 
